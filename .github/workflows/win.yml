@@ -1,0 +1,31 @@
+name: Build NFSIISE Windows
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: win64
+            pkg: g++-mingw-w64-x86-64
+            host: x86_64-w64-mingw32
+            tc: src/cmake/toolchains/mingw64.cmake
+          - arch: win32
+            pkg: g++-mingw-w64-i686
+            host: i686-w64-mingw32
+            tc: src/cmake/toolchains/mingw32.cmake
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - run: sudo apt-get update && sudo apt-get install -y ${{ matrix.pkg }} cmake ninja-build python3
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download --repo libsdl-org/SDL --pattern "SDL3-devel-3.4.*-mingw.tar.gz" -D /tmp/sdl
+          tar -xzf /tmp/sdl/*.tar.gz -C /tmp/sdl && sudo cp -rf /tmp/sdl/SDL3-*/${{ matrix.host }}/* /usr/${{ matrix.host }}/
+      - run: cmake -S src -B bld -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/${{ matrix.tc }}" && cmake --build bld
+      - run: |
+          mkdir -p out && cp -f bld/nfs2se.exe /usr/${{ matrix.host }}/bin/SDL3.dll out/
+          for d in $(objdump -p out/nfs2se.exe | awk '/DLL Name:/{print $3}'); do find /usr/${{ matrix.host }} -name "$d" -exec cp -n {} out/ \; 2>/dev/null || true; done
+          cp -rf "Need For Speed II SE/"* out/
+      - uses: actions/upload-artifact@v4
+        with: { name: "NFSIISE-${{ matrix.arch }}", path: out/ }
